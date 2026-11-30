@@ -494,4 +494,85 @@ public class MemoryManager {
         public String getReport() { return report; }
         public int getFrameNumber() { return frameNumber; }
     }
+
+    public ProcessControlBlock getProcess(String name) {
+        return processes.get(name);
+    }
+
+    public void prepareStepSimulationSnapshot(int pid) {
+        // Garante ao menos 8 páginas na tabela do processo para referências de instrução
+        ProcessControlBlock target = null;
+        for (ProcessControlBlock p : processes.values()) {
+            if (p.getPid() == pid) {
+                target = p;
+                break;
+            }
+        }
+        if (target == null) return;
+        while (target.getPageTable().size() < 8) {
+            target.getPageTable().add(new PageTableEntry(target.getPageTable().size(), PAGE_SIZE_BYTES));
+        }
+
+        // Pré-mapeia Pág 02 -> Moldura 05 e Pág 07 -> Moldura 12 para demonstrar HITs e LRU na Moldura 08
+        mapPageToFrame(target, target.getPageTable().get(2), 5);
+        mapPageToFrame(target, target.getPageTable().get(7), 12);
+
+        // Ajusta Moldura 08 como vítima LRU (PID 102, Página 01, 30ms sem acesso)
+        FrameEntry f8 = dynamicFrames[8];
+        f8.setOccupied(true);
+        f8.setPid(102);
+        f8.setProcessName("App_Render");
+        f8.setPageNumber(1);
+        f8.setLastAccessTimestamp(0);
+        f8.setIdleMilliseconds(30);
+    }
+
+    public StepMemoryAccessResult accessPageDuringStep(ProcessControlBlock pcb, int logicalPage, int simTimeMs) {
+        while (pcb.getPageTable().size() <= logicalPage) {
+            pcb.getPageTable().add(new PageTableEntry(pcb.getPageTable().size(), PAGE_SIZE_BYTES));
+        }
+        PageTableEntry pte = pcb.getPageTable().get(logicalPage);
+
+        if (pte.isPresent()) {
+            int frame = pte.getFrameNumber();
+            dynamicFrames[frame].setLastAccessTimestamp(simTimeMs * 100L);
+            dynamicFrames[frame].setIdleMilliseconds(0);
+            return new StepMemoryAccessResult(true, frame, -1, -1, 0);
+        }
+
+        // Page Fault -> Seleciona vítima LRU
+        FrameEntry victim = selectLruVictimFrame();
+        int evictedPid = victim.getPid();
+        int evictedPage = victim.getPageNumber();
+        long evictedIdle = victim.getIdleMilliseconds();
+        int targetFrame = victim.getFrameNumber();
+
+        swapOperationsCount++;
+        mapPageToFrame(pcb, pte, targetFrame);
+        dynamicFrames[targetFrame].setLastAccessTimestamp(simTimeMs * 100L);
+
+        return new StepMemoryAccessResult(false, targetFrame, evictedPid, evictedPage, evictedIdle);
+    }
+
+    public static class StepMemoryAccessResult {
+        private final boolean hit;
+        private final int frameNumber;
+        private final int evictedPid;
+        private final int evictedPage;
+        private final long evictedIdleMs;
+
+        public StepMemoryAccessResult(boolean hit, int frameNumber, int evictedPid, int evictedPage, long evictedIdleMs) {
+            this.hit = hit;
+            this.frameNumber = frameNumber;
+            this.evictedPid = evictedPid;
+            this.evictedPage = evictedPage;
+            this.evictedIdleMs = evictedIdleMs;
+        }
+
+        public boolean isHit() { return hit; }
+        public int getFrameNumber() { return frameNumber; }
+        public int getEvictedPid() { return evictedPid; }
+        public int getEvictedPage() { return evictedPage; }
+        public long getEvictedIdleMs() { return evictedIdleMs; }
+    }
 }

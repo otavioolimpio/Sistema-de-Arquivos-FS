@@ -17,15 +17,22 @@ public class Main {
         bootstrapSystemEnvironment(fs);
 
         Scanner scanner = new Scanner(System.in);
-        System.out.println("=======================================================================");
-        System.out.println("   SIMULADOR DE SO INTEGRADO (VFS + E/S + RAID + SEGURANÇA + MEMÓRIA)  ");
-        System.out.println("   Digite 'demo_mem' (Etapa 4), 'demo' (Etapa 3) ou 'help'.            ");
-        System.out.println("=======================================================================\n");
+        System.out.println("=========================================================================");
+        System.out.println("   SIMULADOR DE SO INTEGRADO (VFS + E/S + RAID + SEGURANÇA + MEM + CPU)  ");
+        System.out.println("   Demos: 'demo_cpu' (Etapa 5), 'demo_mem' (Etapa 4), 'demo' (Etapa 3)   ");
+        System.out.println("   Digite 'help' para listar todos os comandos disponíveis.              ");
+        System.out.println("=========================================================================\n");
 
         while (true) {
             User current = fs.getSecurity().getCurrentUser();
             String promptSymbol = current.getMode() == ExecutionMode.MODO_KERNEL ? "#" : "$";
             System.out.print(String.format("[%s@vfs %s]%s ", current.getUsername(), current.getMode(), promptSymbol));
+            System.out.flush();
+
+            if (!scanner.hasNextLine()) {
+                System.out.println("\nEncerrando simulador (EOF recebido).");
+                break;
+            }
 
             String input = scanner.nextLine().trim();
             if (input.isEmpty()) continue;
@@ -43,6 +50,10 @@ public class Main {
                     printHelp();
                     break;
 
+                case "demo_cpu":
+                    runStage5Demo(fs);
+                    break;
+
                 case "demo_mem":
                     runStage4Demo(fs);
                     break;
@@ -53,6 +64,14 @@ public class Main {
 
                 case "create_process":
                     handleCreateProcess(fs, input);
+                    break;
+
+                case "run_simulation":
+                    handleRunSimulation(fs, input);
+                    break;
+
+                case "schedule":
+                    handleSchedule(fs, input);
                     break;
 
                 case "terminate_process":
@@ -84,6 +103,17 @@ public class Main {
 
                 case "login":
                     handleLogin(fs, scanner, tokens);
+                    break;
+
+                case "useradd":
+                    if (!fs.getSecurity().isKernelMode()) {
+                        System.out.println("[NEGADO]: Cadastro de usuários exige MODO_KERNEL (root).");
+                    } else if (tokens.length < 4) {
+                        System.out.println("Uso: useradd <usuario> <grupo> <senha>");
+                    } else {
+                        fs.getSecurity().registerUser(tokens[1], tokens[2], tokens[3], ExecutionMode.MODO_USUARIO);
+                        System.out.println("Usuário '" + tokens[1] + "' cadastrado com hash SHA-256 + salt.");
+                    }
                     break;
 
                 case "mkdir":
@@ -165,6 +195,7 @@ public class Main {
                     break;
             }
         }
+        scanner.close();
     }
 
     private static void bootstrapSystemEnvironment(VirtualFileSystem fs) {
@@ -187,10 +218,26 @@ public class Main {
         fs.chmod("/home/carlos/segredo.txt", 0700);
     }
 
+    private static void runStage5Demo(VirtualFileSystem fs) {
+        System.out.println("\n=== EXECUTANDO DEMONSTRAÇÃO DA ETAPA 5 (CPU, SYSCALLS, MUTEX E PRIORITY_RR) ===\n");
+
+        System.out.println("> create_process --name \"App_Web\" --burst 8ms --priority 1 --syscall \"read_disk at 3ms (duration: 4ms)\"");
+        System.out.println(fs.createScheduledProcess("App_Web", 32 * 1024, ProcessType.NORMAL, 8, 1, "read_disk at 3ms (duration: 4ms)") + "\n");
+
+        System.out.println("> create_process --name \"App_Render\" --burst 5ms --priority 2 --syscall \"random\"");
+        System.out.println(fs.createScheduledProcess("App_Render", 32 * 1024, ProcessType.NORMAL, 5, 2, "random") + "\n");
+
+        System.out.println("> run_simulation --process App_Web --steps 3");
+        System.out.println(fs.runProcessSimulation("App_Web", 3) + "\n");
+
+        fs.createScheduledProcess("App_Worker", 16 * 1024, ProcessType.NORMAL, 4, 1, "none");
+        System.out.println("> schedule --algorithm Priority_RR --quantum 2ms");
+        System.out.println(fs.getCpuScheduler().runPriorityRoundRobin(2));
+    }
+
     private static void runStage4Demo(VirtualFileSystem fs) {
         System.out.println("\n=== EXECUTANDO DEMONSTRAÇÃO DA ETAPA 4 (MEMÓRIA HÍBRIDA, COMPACTAÇÃO E LRU) ===\n");
 
-        // Exemplo 4.1
         System.out.println("> create_process --name \"Kernel_DiskDriver\" --size 512KB --type critical");
         System.out.println(fs.createProcess("Kernel_DiskDriver", 512 * 1024, ProcessType.CRITICAL) + "\n");
 
@@ -209,7 +256,6 @@ public class Main {
         System.out.println("> memory_compact --reserved");
         System.out.println(fs.getMemory().compactReservedMemory() + "\n");
 
-        // Exemplo 4.2
         System.out.println("> create_process --name \"App_Navegador\" --size 10KB --type normal");
         System.out.println(fs.createProcess("App_Navegador", 10 * 1024, ProcessType.NORMAL) + "\n");
 
@@ -233,14 +279,42 @@ public class Main {
         String name = extractFlagValue(input, "--name");
         String sizeStr = extractFlagValue(input, "--size");
         String typeStr = extractFlagValue(input, "--type");
+        String burstStr = extractFlagValue(input, "--burst");
+        String prioStr = extractFlagValue(input, "--priority");
+        String syscallStr = extractFlagValue(input, "--syscall");
 
-        if (name == null || sizeStr == null || typeStr == null) {
-            System.out.println("Uso: create_process --name \"<nome>\" --size <tamanhoKB> --type <critical|normal>");
+        if (name == null) {
+            System.out.println("Uso: create_process --name \"<nome>\" [--size <KB>] [--type critical|normal] [--burst <ms>] [--priority <num>] [--syscall \"<spec>\"]");
             return;
         }
-        int sizeBytes = parseSize(sizeStr);
-        ProcessType type = typeStr.equalsIgnoreCase("critical") ? ProcessType.CRITICAL : ProcessType.NORMAL;
-        System.out.println(fs.createProcess(name, sizeBytes, type));
+
+        int sizeBytes = sizeStr != null ? parseSize(sizeStr) : 32 * 1024;
+        ProcessType type = (typeStr != null && typeStr.equalsIgnoreCase("critical")) ? ProcessType.CRITICAL : ProcessType.NORMAL;
+
+        if (burstStr != null || prioStr != null || syscallStr != null) {
+            int burstMs = burstStr != null ? Integer.parseInt(burstStr.replaceAll("[^0-9]", "")) : 5;
+            int priority = prioStr != null ? Integer.parseInt(prioStr.replaceAll("[^0-9]", "")) : 2;
+            System.out.println(fs.createScheduledProcess(name, sizeBytes, type, burstMs, priority, syscallStr));
+        } else {
+            System.out.println(fs.createProcess(name, sizeBytes, type));
+        }
+    }
+
+    private static void handleRunSimulation(VirtualFileSystem fs, String input) {
+        String process = extractFlagValue(input, "--process");
+        String stepsStr = extractFlagValue(input, "--steps");
+        if (process == null || stepsStr == null) {
+            System.out.println("Uso: run_simulation --process <nome> --steps <num>");
+            return;
+        }
+        int steps = Integer.parseInt(stepsStr.replaceAll("[^0-9]", ""));
+        System.out.println(fs.runProcessSimulation(process, steps));
+    }
+
+    private static void handleSchedule(VirtualFileSystem fs, String input) {
+        String quantumStr = extractFlagValue(input, "--quantum");
+        int quantum = quantumStr != null ? Integer.parseInt(quantumStr.replaceAll("[^0-9]", "")) : 2;
+        System.out.println(fs.getCpuScheduler().runPriorityRoundRobin(quantum));
     }
 
     private static void handleTerminateProcess(VirtualFileSystem fs, String input, String[] tokens) {
@@ -296,6 +370,8 @@ public class Main {
             return;
         }
         System.out.print("Senha: ");
+        System.out.flush();
+        if (!scanner.hasNextLine()) return;
         String password = scanner.nextLine();
         if (fs.getSecurity().authenticate(tokens[2], password)) {
             User u = fs.getSecurity().getCurrentUser();
@@ -318,16 +394,13 @@ public class Main {
     }
 
     private static void printHelp() {
-        System.out.println("\nComandos de Memória (Etapa 4):");
-        System.out.println("  demo_mem                                                     Executa Exemplos 4.1 e 4.2");
-        System.out.println("  create_process --name \"<n>\" --size <KB> --type <critical|normal>");
-        System.out.println("  terminate_process --name \"<n>\"                               Finaliza processo e libera RAM");
-        System.out.println("  memory_status [--reserved | --virtual]                       Exibe mapa e fragmentação");
-        System.out.println("  memory_compact --reserved                                    Compacta Área Reservada da RAM");
-        System.out.println("  translate_address --process <n> --page <num>                 Traduz Página Lógica -> Moldura");
-        System.out.println("  execute_step --process <n> --instruction \"LOAD_DATA Página <num>\"");
+        System.out.println("\nComandos de CPU, Escalonamento e Concorrência (Etapa 5):");
+        System.out.println("  demo_cpu                                                                 Executa Exemplos 5.1 a 5.4");
+        System.out.println("  create_process --name \"<n>\" --burst <ms> --priority <p> --syscall \"<s>\" Cria processo com perfil de E/S");
+        System.out.println("  run_simulation --process <n> --steps <num>                               Simula ciclos de CPU, RAM/LRU, Syscall e Mutex");
+        System.out.println("  schedule --algorithm Priority_RR --quantum <ms>                          Executa escalonador e exibe métricas (WT/TAT)");
         System.out.println("\nComandos de Arquivos, E/S, RAID e Segurança (Etapas 1, 2 e 3):");
-        System.out.println("  demo | login --user <u > | mkdir | create | read_file | write_file | delete");
+        System.out.println("  demo | login --user <u> | useradd | mkdir | create | read_file | write_file | delete");
         System.out.println("  chmod | chown | encrypt_file | antivirus_scan | tamper_disk | logs | tree | fs_status | exit\n");
     }
 }

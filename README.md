@@ -1,43 +1,43 @@
-# Simulador de Sistema Operacional Integrado (VFS, E/S, RAID, Segurança e Memória)
+# Simulador de Sistema Operacional Integrado (VFS, E/S, RAID, Segurança, Memória e CPU)
 
-Simulador de Sistema Operacional desenvolvido em Java para fins educacionais e de análise arquitetural. O projeto integra cinco subsistemas fundamentais: Sistema de Arquivos Virtual (VFS) com alocação física indexada (i-node), subsistema de Entrada e Saída (E/S) com escalonamento de braço de disco, tolerância a falhas via arranjos RAID 5, camada completa de segurança (ACL, hashing, criptografia e auditoria de integridade) e gerenciamento híbrido de memória principal (alocação contígua reservada e paginação sob demanda com substituição LRU).
+Simulador de Sistema Operacional desenvolvido em Java para fins educacionais e de análise arquitetural. O projeto integra de ponta a ponta os cinco subsistemas essenciais de um SO moderno: Sistema de Arquivos Virtual (VFS) com alocação indexada por i-node, subsistema de Entrada e Saída (E/S) com escalonamento de braço de disco, tolerância a falhas via RAID 5, camada completa de segurança e integridade, gerenciamento híbrido de memória principal (área reservada contígua + paginação sob demanda com LRU) e escalonamento de CPU por prioridades com Round-Robin, Syscalls e exclusão mútua (Mutex).
 
 ---
 
-## Arquitetura e Recursos Implementados
+## Arquitetura e Etapas Implementadas
 
-### Etapa 1: Sistema de Arquivos e Diagnóstico de Disco
-* **Navegação e Estrutura Hierárquica:** Criação e gerenciamento de diretórios e arquivos com suporte a caminhos absolutos (`/sistema/logs`) e relativos (`.`, `..`).
-* **Operações CRUD:**
-  * `mkdir`: Criação de diretórios.
-  * `create`: Criação de arquivos com definição de tamanho em bytes ou kilobytes.
-  * `read_file` / `write_file`: Leitura e gravação de conteúdo nos blocos alocados.
-  * `delete`: Remoção de arquivos e diretórios vazios com liberação imediata dos blocos físicos.
-* **Alocação Física Indexada (i-node):** Simulação de disco dividido em blocos de tamanho fixo (4 KB), utilizando blocos dedicados de metadados (i-node) com ponteiros para os blocos de dados.
+### Etapa 1: Sistema de Arquivos Virtual (VFS) e Diagnóstico de Disco
+* **Estrutura Hierárquica e Navegação:** Criação e gerenciamento de diretórios e arquivos com suporte a caminhos absolutos (`/sistema/logs`) e relativos (`.`, `..`).
+* **Operações CRUD:** `mkdir`, `create`, `read_file`, `write_file` e `delete` com liberação imediata de blocos físicos.
+* **Alocação Física Indexada (i-node):** Disco dividido em blocos de tamanho fixo (4 KB), utilizando blocos dedicados de metadados (i-node) com ponteiros diretos para os blocos de dados.
 * **Diagnóstico de Fragmentação:** Cálculo automático de fragmentação interna (desperdício no último bloco ocupado de cada arquivo), análise de fragmentação externa e verificação da necessidade de compactação.
 
-### Etapa 2: Subsistema de E/S e Redundância (RAID)
+### Etapa 2: Subsistema de E/S e Redundância (RAID 5)
 * **Tradução de Operações de E/S:** Mapeamento de gravações lógicas em requisições físicas de trilhas e blocos no controlador de disco.
-* **Escalonamento do Braço de Disco (HDD):** Otimização do deslocamento da cabeça de leitura/escrita por meio do algoritmo **SSTF (Shortest Seek Time First)**, com cálculo detalhado do total de trilhas percorridas.
-* **Redundância e Tolerância a Falhas (RAID 5):**
-  * Distribuição de blocos de dados (*striping*) entre múltiplos discos físicos.
-  * Cálculo e rotação de blocos de paridade via operação *bitwise* XOR.
-  * Simulação de falha de disco físico e reconstrução dinâmica dos blocos perdidos a partir dos discos remanescentes.
+* **Escalonamento do Braço de Disco (HDD):** Otimização do deslocamento da cabeça de leitura/escrita por meio do algoritmo **SSTF (Shortest Seek Time First)**, exibindo a sequência de atendimento e o total de trilhas percorridas.
+* **Tolerância a Falhas (RAID 5):** Distribuição de blocos de dados (*striping*) entre múltiplos discos físicos, cálculo e rotação de paridade *bitwise* XOR, simulação de falha de unidade física e reconstrução dinâmica dos dados perdidos.
 
 ### Etapa 3: Segurança, Controle de Acesso e Integridade
-* **Modos de Execução e Privilégios:** Separação entre `MODO_USUARIO` (operações restritas) e `MODO_KERNEL` (`root`, com privilégios administrativos para comandos críticos e alocação na memória reservada).
-* **Identidade e Autenticação:** Cadastro de usuários e grupos (`useradd`, `login`) com armazenamento seguro de credenciais utilizando hash criptográfico **SHA-256 combinado com salt** aleatório.
-* **Controle de Acesso (ACL / Matriz de Permissões):** Associação de permissões octais (`rwx`) para Proprietário, Grupo e Outros em cada nó da árvore (`chmod`, `chown`), com registro de tentativas não autorizadas nos logs de auditoria (`logs`).
-* **Criptografia em Repouso:** Cifragem do conteúdo dos arquivos via **AES-128** (`encrypt_file`) antes da persistência nos blocos físicos do disco.
-* **Auditoria de Integridade (Antivírus Simulado):** Varredura recursiva (`antivirus_scan`) que verifica assinaturas maliciosas e compara o hash SHA-256 atual dos blocos físicos contra o registro oficial do sistema de arquivos, detectando alterações diretas indevidas (`tamper_disk`).
+* **Modos de Execução e Privilégios:** Separação entre `MODO_USUARIO` (operações restritas) e `MODO_KERNEL` (`root`, exigido para operações críticas e alocação na área reservada da RAM).
+* **Identidade e Autenticação:** Cadastro de múltiplos usuários e grupos (`useradd`, `login`) com armazenamento seguro de senhas via **SHA-256 + salt** aleatório.
+* **Controle de Acesso (ACL / Matriz de Permissões):** Permissões octais (`rwx`) para Proprietário, Grupo e Outros em cada nó da árvore (`chmod`, `chown`), com auditoria de tentativas não autorizadas (`logs`).
+* **Criptografia em Repouso:** Cifragem de arquivos via **AES-128** (`encrypt_file`) antes da gravação nos blocos físicos do disco.
+* **Auditoria de Integridade (Antivírus Simulado):** Varredura recursiva (`antivirus_scan`) que verifica assinaturas maliciosas e valida o hash SHA-256 dos blocos físicos contra o registro oficial do sistema, detectando alterações diretas indevidas (`tamper_disk`).
 
 ### Etapa 4: Gerenciamento de Memória Híbrida e Virtual
-* **Modelo de Alocação Híbrida:** Divisão da RAM física simulada em duas regiões distintas:
-  * **Área Estática/Reservada (4 MB):** Espaço exclusivo e contíguo destinado ao Núcleo Base do SO e processos críticos (`--type critical`), sem paginação.
+* **Modelo de Alocação Híbrida:**
+  * **Área Estática/Reservada (4 MB):** Espaço contíguo exclusivo para o Núcleo Base do SO e processos críticos (`--type critical`), sem paginação.
   * **Área Dinâmica (Memória Virtual):** Gerenciada por paginação sob demanda em molduras físicas de 4 KB para processos comuns (`--type normal`).
-* **Tradução de Endereços:** Conversão de Páginas Lógicas do processo para Molduras Físicas na RAM (`translate_address`).
-* **Gerenciamento de Page Faults e Substituição LRU:** Detecção de falta de página na RAM durante a execução de instruções (`execute_step`), seleção de vítima pelo algoritmo **LRU (Least Recently Used)** e persistência de *swapping* integrada ao arquivo `/sistema/swap/pagefile.sys` no disco virtual.
-* **Diagnóstico de Fragmentação e Compactação:** Relatório de fragmentação interna nas páginas lógicas, diagnóstico de lacunas não contíguas (fragmentação externa) na Área Reservada (`memory_status`) e rotina de compactação de blocos (`memory_compact --reserved`).
+* **Tradução de Endereços:** Conversão de Páginas Lógicas em Molduras Físicas na RAM (`translate_address`).
+* **Page Faults, LRU e Swapping:** Substituição de páginas pelo algoritmo **LRU (Least Recently Used)** quando a RAM está cheia, integrando a transferência de páginas removidas ao arquivo `/sistema/swap/pagefile.sys` no disco virtual.
+* **Fragmentação e Compactação:** Relatório de fragmentação interna (páginas subutilizadas) e externa (lacunas não contíguas na Área Reservada) com rotina de compactação (`memory_compact --reserved`).
+
+### Etapa 5: Gerenciamento de Processos, Threads, Mutex e Escalonamento de CPU
+* **Criação com Perfil de I/O (Syscalls Embutidas):** Definição de nome, *burst time*, prioridade e disparo de Syscalls agendadas (ex.: `read_disk at 3ms (duration: 4ms)`) ou aleatórias (`random`).
+* **Ciclo de Vida Completo:** Transições explícitas entre os estados `NOVO -> PRONTO -> EXECUTANDO -> BLOQUEADO -> CONCLUIDO`.
+* **Execução Ciclo a Ciclo (`run_simulation`):** Referências dinâmicas a páginas virtuais durante o ciclo de instrução com atualização do histórico LRU e tabela resumida das molduras da RAM.
+* **Bloqueio Automático e Concorrência:** Bloqueio automático do processo ao atingir uma Syscall de disco e disputa de regiões críticas por threads concorrentes protegidas por **Mutex** (`Buffer_Video`).
+* **Escalonamento Combinado (`Priority_RR`):** Filas de prioridade com preempção por **Round-Robin** (quantum configurável) e relatório final de métricas: Tempo de Espera (WT/AWT), Turnaround Time (TAT/ATT), Trocas de Contexto e Utilização Global da CPU.
 
 ---
 
@@ -47,33 +47,39 @@ Simulador de Sistema Operacional desenvolvido em Java para fins educacionais e d
 src/
 └── simulator/
     └── fs/
-        ├── Main.java                       # Interface CLI interativa e cenários de demonstração
+        ├── Main.java                       # CLI interativo integrado e cenários de demonstração
         ├── core/
-        │   └── VirtualFileSystem.java      # Motor integrado (VFS, E/S, RAID, Segurança e Memória)
+        │   └── VirtualFileSystem.java      # Motor central (VFS, E/S, RAID, Segurança, Memória e CPU)
+        ├── cpu/
+        │   ├── CpuScheduler.java           # Escalonador Priority_RR, execução por steps e métricas
+        │   ├── MutexLock.java              # Mecanismo de exclusão mútua entre threads
+        │   ├── ProcessState.java           # Estados: NOVO, PRONTO, EXECUTANDO, BLOQUEADO, CONCLUIDO
+        │   ├── SyscallProfile.java         # Perfil de chamadas de sistema (agendada ou aleatória)
+        │   └── ThreadControlBlock.java     # Bloco de controle de thread (TCB)
         ├── disk/
-        │   ├── AllocationResult.java       # Resultado das operações de alocação física
+        │   ├── AllocationResult.java       # Resultado da alocação física por i-node
         │   ├── BlockType.java              # Tipos de bloco (LIVRE, INODE, DADO)
-        │   ├── DiskBlock.java              # Representação do bloco físico e payload bruto
-        │   └── DiskManager.java            # Gerenciador de blocos do disco virtual
+        │   ├── DiskBlock.java              # Bloco físico e armazenamento de bytes brutos
+        │   └── DiskManager.java            # Gerenciador de blocos e fragmentação de disco
         ├── io/
-        │   ├── DiskRequest.java            # Requisição de E/S com endereçamento de trilha
-        │   ├── DiskScheduler.java          # Escalonador de braço de disco (SSTF)
-        │   └── SchedulingAlgorithm.java    # Enumeração dos algoritmos de escalonamento
+        │   ├── DiskRequest.java            # Requisição física de trilha no disco
+        │   ├── DiskScheduler.java          # Escalonamento de braço de disco (SSTF)
+        │   └── SchedulingAlgorithm.java    # Algoritmos de escalonamento de disco
         ├── memory/
-        │   ├── FrameEntry.java             # Moldura física na RAM dinâmica (controle LRU)
+        │   ├── FrameEntry.java             # Moldura física na RAM dinâmica (histórico LRU)
         │   ├── MemoryBlock.java          # Partição contígua na Área Reservada (4 MB)
-        │   ├── MemoryManager.java          # Motor de alocação híbrida, LRU e compactação
+        │   ├── MemoryManager.java          # Alocação híbrida, LRU, swapping e compactação
         │   ├── PageTableEntry.java         # Entrada da Tabela de Páginas do processo
-        │   ├── ProcessControlBlock.java    # PCB do processo (PID, tipo, páginas/intervalo)
-        │   └── ProcessType.java            # Enumeração: CRITICAL vs NORMAL
+        │   ├── ProcessControlBlock.java    # PCB integrado (Memória + CPU/Escalonamento)
+        │   └── ProcessType.java            # Tipos de processo (CRITICAL vs NORMAL)
         ├── raid/
-        │   ├── PhysicalDisk.java           # Abstração de unidade física de disco
-        │   ├── RaidController.java         # Controlador RAID 5 e reconstrução via XOR
-        │   └── RaidType.java               # Enumeração dos níveis RAID (RAID0, RAID1, RAID5)
+        │   ├── PhysicalDisk.java           # Unidade física de disco no arranjo
+        │   ├── RaidController.java         # Controlador RAID 5 com paridade XOR e reconstrução
+        │   └── RaidType.java               # Níveis RAID suportados (RAID0, RAID1, RAID5)
         ├── security/
-        │   ├── AccessControl.java          # Validação de ACL (rwx) e formatação octal
-        │   ├── ExecutionMode.java          # Modos de execução (MODO_USUARIO, MODO_KERNEL)
+        │   ├── AccessControl.java          # Matriz de permissões rwx (octal) e auditoria
+        │   ├── ExecutionMode.java          # Modos MODO_USUARIO e MODO_KERNEL
         │   ├── SecurityManager.java        # Autenticação SHA-256+salt, AES-128 e Antivírus
-        │   └── User.java                   # Modelo de usuário, grupo e credenciais
+        │   └── User.java                   # Identidade de usuário e grupo
         └── tree/
-            └── FSNode.java                 # Nó da árvore hierárquica com metadados de segurança
+            └── FSNode.java                 # Nó da árvore de diretórios com metadados completos
