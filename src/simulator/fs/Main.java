@@ -181,6 +181,17 @@ public class Main {
                         System.out.println(" - " + log);
                     }
                     break;
+                case "cd":
+                    System.out.println(fs.cd(tokens.length < 2 ? "/" : tokens[1]));
+                    break;
+
+                case "pwd":
+                    System.out.println(fs.getPwd());
+                    break;
+
+                case "ls":
+                    System.out.println(fs.ls());
+                    break;
 
                 case "tree":
                     System.out.println(fs.renderTree());

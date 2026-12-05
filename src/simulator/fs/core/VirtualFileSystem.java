@@ -524,4 +524,45 @@ public class VirtualFileSystem {
         }
         return sb.toString();
     }
+
+    public String cd(String path) {
+        FSNode[] resolved = resolvePath(path);
+        FSNode target = resolved[0];
+
+        if (target == null || !target.isDir()) {
+            return "Erro: Diretório '" + path + "' não encontrado.";
+        }
+
+        User user = security.getCurrentUser();
+        if (!AccessControl.hasPermission(user, target, AccessControl.EXECUTE)) {
+            return formatAclDenied(target, user, AccessControl.EXECUTE);
+        }
+
+        this.cwd = target;
+        return "Diretório atual: " + getPwd();
+    }
+
+    public String getPwd() {
+        return cwd.getFullPath();
+    }
+
+    public String ls() {
+        User user = security.getCurrentUser();
+        if (!AccessControl.hasPermission(user, cwd, AccessControl.READ)) {
+            return formatAclDenied(cwd, user, AccessControl.READ);
+        }
+
+        if (cwd.getChildren().isEmpty()) {
+            return "(diretório vazio)";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (FSNode child : cwd.getChildren().values()) {
+            String perm = AccessControl.formatPermissions(child.getPermissions());
+            String type = child.isDir() ? "DIR" : "ARQ";
+            sb.append(String.format("[%s | %s | %s:%s] %s%s\n",
+                    type, perm, child.getOwner(), child.getGroup(), child.getName(), child.isDir() ? "/" : ""));
+        }
+        return sb.toString().trim();
+    }
 }
